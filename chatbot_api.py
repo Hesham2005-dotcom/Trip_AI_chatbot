@@ -73,6 +73,16 @@ AR_TO_EN_LOCATIONS = {
     "اسطنبول": "Istanbul",
     "إسطنبول": "Istanbul",
     "تشاد": "Chad",
+    "الكاميرون": "Cameroon",
+    "كاميرون": "Cameroon",
+    "لندن": "London",
+    "مدريد": "Madrid",
+    "برشلونة": "Barcelona",
+    "طوكيو": "Tokyo",
+    "نيويورك": "New York",
+    "الرياض": "Riyadh",
+    "جدة": "Jeddah",
+    "الدوحة": "Doha",
 }
 
 ALL_COUNTRIES = df["attraction_country"].unique().tolist()
@@ -81,11 +91,11 @@ ALL_CITIES = df["attraction_city"].unique().tolist()
 
 class ChatMessage(BaseModel):
     role: str = Field(..., example="user")
-    content: str = Field(..., example="عايز أسافر القاهرة 3 أيام أنا وعيلتي")
+    content: str = Field(..., example="عايز أسافر الكاميرون 3 أيام أنا وعيلتي")
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(..., example="عايز أسافر القاهرة 3 أيام")
+    message: str = Field(..., example="عايز أسافر الكاميرون 3 أيام")
     days: Optional[int] = Field(default=None, example=3)
     visit_mode: Optional[str] = Field(default=None, example="Family")
     user_country: Optional[str] = Field(default="Egypt", example="Egypt")
@@ -163,7 +173,7 @@ def get_personalized_places(
     user_city: str,
     explicit_country: str | None,
     explicit_city: str | None,
-) -> tuple[pd.DataFrame, str]:
+) -> tuple[pd.DataFrame, str, bool]:
     text_lower = user_text.lower()
     matched_city = explicit_city
     matched_country = explicit_country
@@ -190,26 +200,32 @@ def get_personalized_places(
                 break
 
     needed_places = min(num_days * 3, 21)
+    is_location_missing = False
 
     if matched_city:
         city_df = df[df["attraction_city"].str.lower() == matched_city.lower()]
-        if city_df.empty:
-            return pd.DataFrame(), matched_city
         location_label = matched_city
-        candidates = city_df
-        if len(candidates) < num_days * 2:
-            parent_country = city_df.iloc[0]["attraction_country"]
-            extra_df = df[
-                (df["attraction_country"] == parent_country)
-                & (~df["attraction_id"].isin(candidates["attraction_id"]))
-            ]
-            candidates = pd.concat([candidates, extra_df])
+        if city_df.empty:
+            # المدينة غير موجودة: نفعّل التنبيه ونرجّع ترشيحات من كل الوجهات المتاحة
+            is_location_missing = True
+            candidates = df.copy()
+        else:
+            candidates = city_df
+            if len(candidates) < num_days * 2:
+                parent_country = city_df.iloc[0]["attraction_country"]
+                extra_df = df[
+                    (df["attraction_country"] == parent_country)
+                    & (~df["attraction_id"].isin(candidates["attraction_id"]))
+                ]
+                candidates = pd.concat([candidates, extra_df])
     elif matched_country:
         country_df = df[df["attraction_country"].str.lower() == matched_country.lower()]
-        if country_df.empty:
-            return pd.DataFrame(), matched_country
         location_label = matched_country
-        candidates = country_df
+        if country_df.empty:
+            is_location_missing = True
+            candidates = df.copy()
+        else:
+            candidates = country_df
     else:
         location_label = "Top Destinations"
         candidates = df.copy()
@@ -221,7 +237,7 @@ def get_personalized_places(
         user_city=user_city,
         top_k=needed_places,
     )
-    return ranked_df.drop_duplicates(subset=["attraction_id"]), location_label
+    return ranked_df.drop_duplicates(subset=["attraction_id"]), location_label, is_location_missing
 
 
 def distribute_places_by_days(places_df: pd.DataFrame, num_days: int) -> list[dict]:
@@ -259,7 +275,7 @@ def build_day_by_day_prompt_context(
         lines.append(f"Day {day_info['day']}:")
         for p in day_info["places"]:
             lines.append(
-                f"  - {p['attraction_name']} ({p['attraction_city']}) | Type: {p['attraction_type']} | "
+                f"  - {p['attraction_name']} ({p['attraction_city']}, {p['attraction_country']}) | Type: {p['attraction_type']} | "
                 f"Rating: {p['attraction_rating']}/5 | Ticket: {p['ticket_price_egp']} EGP"
             )
     lines.append(
@@ -281,7 +297,7 @@ def chat_with_tripmate(req: ChatRequest):
     safe_user_country = req.user_country or "Egypt"
     safe_user_city = req.user_city or "Cairo"
 
-    places_df, location_label = get_personalized_places(
+    places_df, location_label, is_location_missing = get_personalized_places(
         user_text=req.message,
         num_days=num_days,
         visit_mode=visit_mode,
@@ -291,11 +307,11 @@ def chat_with_tripmate(req: ChatRequest):
         explicit_city=req.city,
     )
 
-    # لو المدينة المطلوبة ملهاش أماكن في الداتا سيت، نرجع رد واضح بدون هلوسة من الـ LLM
     if places_df.empty:
         return {
-            "reply": f"عذراً، لا تتوفر حالياً أماكن سياحية مسجلة لـ {location_label} في قاعدة البيانات. جرب تسأل عن مدينة تانية زي القاهرة أو الإسكندرية أو الأقصر.",
+            "reply": "عذراً، لا تتوفر حالياً أي وجهات سياحية مسجلة.",
             "detected_location": location_label,
+            "is_location_missing": True,
             "detected_visit_mode": visit_mode,
             "recommender_engine": "Two-Tower Neural Network" if recommender.is_ready else "Rating Fallback",
             "trip_days": num_days,
@@ -306,7 +322,6 @@ def chat_with_tripmate(req: ChatRequest):
 
     itinerary = distribute_places_by_days(places_df, num_days)
 
-    # حساب التكاليف الأول في البايثون عشان الـ LLM يكتب الرقم الصحيح بدون غلطات حسابية
     all_assigned_places = [p for d in itinerary for p in d["places"]]
     total_tickets = sum(p["ticket_price_egp"] for p in all_assigned_places)
     avg_hotel = all_assigned_places[0]["avg_hotel_night_egp"] if all_assigned_places else 1500.0
@@ -321,16 +336,29 @@ def chat_with_tripmate(req: ChatRequest):
         estimated_total=estimated_total,
     )
 
-    # System Prompt صارم لمنع التأليف والحروف الصينية وكشف الكواليس
+    if is_location_missing:
+        opening_rule = (
+            f'1. MANDATORY FIRST SENTENCE: Start your response immediately in the very first sentence by politely telling the user '
+            f'(in the EXACT same language as their message: warm Egyptian Arabic if Arabic, English if English) that "{location_label}" '
+            f'is not currently available in our registered destinations, and therefore you have prepared an alternative {num_days}-day trip plan from our available destinations.'
+        )
+        plan_header = f"Suggested Alternative {num_days}-Day Plan (Requested destination '{location_label}' is not available):"
+    else:
+        opening_rule = (
+            f"1. Reply in the EXACT same language as the user's message (warm natural Egyptian Arabic if the user wrote in Arabic; "
+            f"natural English if in English)."
+        )
+        plan_header = f"Personalized {num_days}-Day Plan for {location_label}:"
+
     system_prompt = f"""You are TripMate AI, a friendly and expert travel planner.
 Strict Rules:
-1. Reply in the EXACT same language as the user's message (warm natural Egyptian Arabic if the user wrote in Arabic; natural English if in English). NEVER output Chinese characters or any other foreign script.
+{opening_rule}
 2. Present the {visit_mode} trip organized strictly into {num_days} days (Day 1 to Day {num_days}) using ONLY the exact places listed below. Do NOT invent new places, do NOT move places between days, and do NOT change prices.
-3. Suggest a natural daily flow (Morning / Afternoon / Evening) and mention each place's ticket price in EGP.
+3. Suggest a natural daily flow (Morning / Afternoon / Evening) and mention each place's city/country and ticket price in EGP.
 4. End with the exact Total Estimated Trip Cost ({estimated_total} EGP) as provided below.
-5. NEVER mention internal technical terms (such as itinerary, database, JSON, context, or recommender) and NEVER apologize about missing data.
+5. NEVER mention internal technical terms (such as itinerary, database, JSON, context, or recommender) and NEVER output Chinese characters or any foreign script.
 
-Personalized {num_days}-Day Plan for {location_label}:
+{plan_header}
 {schedule_context}
 """
 
@@ -340,28 +368,77 @@ Personalized {num_days}-Day Plan for {location_label}:
             messages.append({"role": msg.role, "content": msg.content})
     messages.append({"role": "user", "content": req.message})
 
-    # التبديل التلقائي: لو مرفوع على Hugging Face ومعاه مفتاح Groq يشتغل سحابي، ولو لوكال يشتغل بـ Ollama
-    groq_api_key = os.getenv("GROQ_API_KEY", "").strip()
+    groq_api_key = os.getenv("GROQ_API_KEY", "").strip().strip('"').strip("'")
 
     try:
         if groq_api_key:
-            groq_resp = requests.post(
-                "https://api.groq.com/openai/v1/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {groq_api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": "llama-3.3-70b-versatile",
-                    "messages": messages,
-                    "temperature": 0.2,
-                    "top_p": 0.85,
-                    "max_tokens": 700,
-                },
-                timeout=20,
-            )
-            groq_resp.raise_for_status()
-            bot_reply = groq_resp.json()["choices"][0]["message"]["content"]
+            headers = {
+                "Authorization": f"Bearer {groq_api_key}",
+                "Content-Type": "application/json",
+            }
+            candidate_models = [
+                "openai/gpt-oss-120b",
+                "openai/gpt-oss-20b",
+            ]
+
+            bot_reply = None
+            last_error = ""
+
+            for model_name in candidate_models:
+                groq_resp = requests.post(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    headers=headers,
+                    json={
+                        "model": model_name,
+                        "messages": messages,
+                        "temperature": 0.2,
+                        "top_p": 0.85,
+                        "max_tokens": 700,
+                    },
+                    timeout=25,
+                )
+                if groq_resp.ok:
+                    bot_reply = groq_resp.json()["choices"][0]["message"]["content"]
+                    break
+                last_error = f"{groq_resp.status_code} - {groq_resp.text}"
+                if groq_resp.status_code != 404:
+                    break
+
+            if bot_reply is None and "404" in last_error:
+                models_resp = requests.get(
+                    "https://api.groq.com/openai/v1/models",
+                    headers=headers,
+                    timeout=10,
+                )
+                if models_resp.ok:
+                    available = [
+                        m["id"]
+                        for m in models_resp.json().get("data", [])
+                        if not any(
+                            skip in m["id"].lower()
+                            for skip in ("whisper", "guard", "tts", "orpheus", "embed")
+                        )
+                    ]
+                    for live_model in available[:3]:
+                        groq_resp = requests.post(
+                            "https://api.groq.com/openai/v1/chat/completions",
+                            headers=headers,
+                            json={
+                                "model": live_model,
+                                "messages": messages,
+                                "temperature": 0.2,
+                                "top_p": 0.85,
+                                "max_tokens": 700,
+                            },
+                            timeout=25,
+                        )
+                        if groq_resp.ok:
+                            bot_reply = groq_resp.json()["choices"][0]["message"]["content"]
+                            break
+                        last_error = f"{groq_resp.status_code} - {groq_resp.text}"
+
+            if bot_reply is None:
+                raise RuntimeError(f"Groq API error: {last_error}")
         else:
             response = ollama_client.chat(
                 model=OLLAMA_MODEL,
@@ -385,6 +462,7 @@ Personalized {num_days}-Day Plan for {location_label}:
     return {
         "reply": bot_reply,
         "detected_location": location_label,
+        "is_location_missing": is_location_missing,
         "detected_visit_mode": visit_mode,
         "recommender_engine": "Two-Tower Neural Network" if recommender.is_ready else "Rating Fallback",
         "trip_days": num_days,
