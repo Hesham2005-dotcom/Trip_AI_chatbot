@@ -51,12 +51,11 @@ const resolveApiBaseUrl = () => {
 
 const API_CONFIG = {
   BASE_URL: resolveApiBaseUrl(),
-  USE_MOCK_DATA: false,
   ENDPOINTS: {
     CHAT: '/api/chat',
-    RECOMMENDATIONS: '/recommendations/trips',
-    SIMILAR_ATTRACTIONS: '/recommendations/similar',
-    SAVED_TRIPS: '/trips'
+    RECOMMEND_PLACES: '/api/recommend-places',
+    PLAN_ITINERARY: '/api/plan-itinerary',
+    ATTRACTIONS: '/api/attractions'
   },
   OPEN_METEO_URL: 'https://api.open-meteo.com/v1/forecast'
 };
@@ -104,7 +103,7 @@ const TRANSLATIONS = {
       saveTrip: 'Save Full Trip',
       savedTrip: 'Saved to My Trips',
       swapModalTitle: 'Swap Attraction (Similar Recommendations)',
-      swapModalSubtitle: 'Powered by get_similar_attractions() · Select an alternative:',
+      swapModalSubtitle: 'Powered by TripMate Recommender · Select an alternative:',
       cancel: 'Cancel',
       daysUnit: 'days'
     },
@@ -125,7 +124,7 @@ const TRANSLATIONS = {
       goToAssistant: 'Go to AI Assistant',
       deleteTrip: 'Remove',
       apiStatusTitle: 'Backend & Azure Integration Status',
-      apiStatusDesc: 'Frontend service layer is connected to your Azure App Service and ready for your TensorFlow recommendation model.'
+      apiStatusDesc: 'Connected to api_places.py (/api/recommend-places, /api/chat) and trip_price_model.joblib.'
     }
   },
   ar: {
@@ -186,7 +185,7 @@ const TRANSLATIONS = {
       goToAssistant: 'العودة للمساعد الذكي',
       deleteTrip: 'حذف',
       apiStatusTitle: 'حالة الربط مع الخادم و Azure AI',
-      apiStatusDesc: 'واجهة التطبيق متصلة بسيرفر Azure App Service وجاهزة للتعامل مع نموذج التوصيات والشات بوت.'
+      apiStatusDesc: 'متصل بملف api_places.py وموديل التسعير trip_price_model.joblib على Azure.'
     }
   }
 };
@@ -237,7 +236,7 @@ const formatOpenMeteoWeather = (minTemp, maxTemp, weatherCode = 1) => {
 
 /**
  * ============================================================================
- * 4. DESTINATION & DURATION EXTRACTOR + CURATED FALLBACK ITINERARIES
+ * 4. DESTINATION CATALOG & INTENT EXTRACTION
  * ============================================================================
  */
 const DESTINATION_CATALOG = [
@@ -276,22 +275,6 @@ const DESTINATION_CATALOG = [
         detail: 'Deeply carved colorful reliefs on the West Bank without heavy crowds',
         detailAr: 'نقوش فرعونية ملونة ومحفوظة بعناية في البر الغربي بعيداً عن الزحام',
         costDelta: 150
-      },
-      {
-        id: 'lux-alt-3',
-        title: 'Colossi of Memnon & Artisan Village',
-        titleAr: 'تمثالا ممنون وقرية الحرفيين',
-        detail: 'Sunrise photo stop at the twin statues followed by alabaster workshops',
-        detailAr: 'وقفة تصوير عند التمثالين العملاقين وزيارة ورش الألباستر اليدوية',
-        costDelta: -100
-      },
-      {
-        id: 'lux-alt-4',
-        title: 'Karnak Sound & Light Night Show',
-        titleAr: 'عرض الصوت والضوء بمعبد الكرنك',
-        detail: 'Dramatic illuminated walk through the Great Hypostyle Hall after dark',
-        detailAr: 'جولة ليلية ساحرة بالإضاءة والموسيقى داخل بهو الأعمدة العظيم',
-        costDelta: 350
       }
     ],
     days: [
@@ -378,22 +361,6 @@ const DESTINATION_CATALOG = [
         detail: 'Grand Staircase tour with panoramic Pyramid views',
         detailAr: 'جولة على الدرج العظيم مع إطلالة بانورامية على الأهرامات',
         costDelta: 400
-      },
-      {
-        id: 'cai-alt-2',
-        title: 'Al-Azhar Park Sunset & Citadel Panorama',
-        titleAr: 'غروب الشمس في حديقة الأزهر وبانوراما القلعة',
-        detail: 'Lush hilltop gardens overlooking historic Islamic Cairo',
-        detailAr: 'حدائق خلابة تطل على القاهرة التاريخية وقلعة صلاح الدين',
-        costDelta: -150
-      },
-      {
-        id: 'cai-alt-3',
-        title: 'Zamalek Art Galleries & Nile Felucca',
-        titleAr: 'معارض الفنون بالزمالك وفلوكة نيلية خاصة',
-        detail: 'Boutique stroll in Zamalek followed by a private sunset sail',
-        detailAr: 'تمشية راقية في الزمالك تليها رحلة فلوكة خاصة وقت الغروب',
-        costDelta: 100
       }
     ],
     days: [
@@ -472,24 +439,7 @@ const DESTINATION_CATALOG = [
       reviews: 129,
       dailyRateEGP: 750
     },
-    similarAttractions: [
-      {
-        id: 'asw-alt-1',
-        title: 'Unfinished Obelisk & Nubian Museum',
-        titleAr: 'المسلة الناقصة ومتحف النوبة',
-        detail: 'Ancient granite quarries and award-winning Nubian heritage museum',
-        detailAr: 'محاجر الجرانيت القديمة ومتحف النوبة الحائز على جوائز عالمية',
-        costDelta: 100
-      },
-      {
-        id: 'asw-alt-2',
-        title: 'Kitchener’s Island Botanical Garden',
-        titleAr: 'جزيرة النباتات بأسوان',
-        detail: 'Peaceful felucca crossing to exotic palms and river views',
-        detailAr: 'عبور بالفلوكة إلى حديقة الأشجار النادرة وإطلالات النيل الساحرة',
-        costDelta: -150
-      }
-    ],
+    similarAttractions: [],
     days: [
       {
         summary: 'Philae Temple, High Dam & Nubian Village',
@@ -566,24 +516,7 @@ const DESTINATION_CATALOG = [
       reviews: 142,
       dailyRateEGP: 850
     },
-    similarAttractions: [
-      {
-        id: 'hrg-alt-1',
-        title: 'Hurghada Grand Aquarium & Mini Egypt Park',
-        titleAr: 'أكواريوم الغردقة الكبير وميني إيجيبت',
-        detail: 'Family-friendly marine tunnel and miniature Egyptian landmarks',
-        detailAr: 'نفق بحري رائع للأطفال ومجسمات لأشهر معالم مصر',
-        costDelta: 250
-      },
-      {
-        id: 'hrg-alt-2',
-        title: 'El Gouna Lagoon Boat & Downtown Walk',
-        titleAr: 'جولة بالقارب في لاجون الجونة والمارينا',
-        detail: 'Scenic canal cruise and relaxed family cafes in El Gouna',
-        detailAr: 'جولة هادئة في قنوات الجونة المائية وكافيهات المارينا',
-        costDelta: 300
-      }
-    ],
+    similarAttractions: [],
     days: [
       {
         summary: 'Resort check-in, Marina promenade & seafood dinner',
@@ -660,24 +593,7 @@ const DESTINATION_CATALOG = [
       reviews: 118,
       dailyRateEGP: 800
     },
-    similarAttractions: [
-      {
-        id: 'alx-alt-1',
-        title: 'Royal Jewelry Museum in Zizinya',
-        titleAr: 'متحف المجوهرات الملكية بزيزينيا',
-        detail: 'Opulent palace showcasing royal treasures and stained glass',
-        detailAr: 'قصر ملكي فاخر يضم مقتنيات الأسرة العلوية',
-        costDelta: 100
-      },
-      {
-        id: 'alx-alt-2',
-        title: 'Stanley Bridge & Gleem Bay Promenade',
-        titleAr: 'كوبري ستانلي وخليج جليم',
-        detail: 'Mediterranean sea breeze walk and seaside cafes',
-        detailAr: 'تمشية على البحر وكافيهات جليم باي',
-        costDelta: -100
-      }
-    ],
+    similarAttractions: [],
     days: [
       {
         summary: 'Qaitbay Citadel, Bibliotheca Alexandrina & Corniche',
@@ -694,42 +610,6 @@ const DESTINATION_CATALOG = [
           evening: {
             title: 'Fresh Mediterranean seafood dinner in Bahary',
             titleAr: 'عشاء مأكولات بحرية طازجة في بحري'
-          }
-        }
-      },
-      {
-        summary: 'Montaza Palace Gardens & Roman Amphitheatre',
-        summaryAr: 'حدائق المنتزه والمسرح الروماني',
-        slots: {
-          morning: {
-            title: 'Montaza Royal Gardens & El-Haramlek Palace walk',
-            titleAr: 'جولة في حدائق قصر المنتزه الملكية'
-          },
-          afternoon: {
-            title: 'Kom El-Dikka Roman Amphitheatre & Catacombs',
-            titleAr: 'المسرح الروماني بكوم الدكة ومقابر كوم الشقافة'
-          },
-          evening: {
-            title: 'Historic Raml Station & Trianon pastry stop',
-            titleAr: 'جولة في محطة الرمل وتناول الحلويات الكلاسيكية'
-          }
-        }
-      },
-      {
-        summary: 'Stanley Bridge, Gleem Bay & departure',
-        summaryAr: 'كوبري ستانلي، جليم باي، والمغادرة',
-        slots: {
-          morning: {
-            title: 'Morning seafront coffee at Gleem Bay',
-            titleAr: 'إفطار وقهوة الصباح على البحر في جليم باي'
-          },
-          afternoon: {
-            title: 'Alexandria National Museum heritage tour',
-            titleAr: 'جولة في متحف الإسكندرية القومي'
-          },
-          evening: {
-            title: 'Sunset walk across Stanley Bridge before return',
-            titleAr: 'تمشية وقت الغروب على كوبري ستانلي قبل العودة'
           }
         }
       }
@@ -754,16 +634,7 @@ const DESTINATION_CATALOG = [
       reviews: 164,
       dailyRateEGP: 900
     },
-    similarAttractions: [
-      {
-        id: 'shm-alt-1',
-        title: 'Soho Square Dancing Fountain & Ice Rink',
-        titleAr: 'سوهو سكوير والنافورة الراقصة',
-        detail: 'Evening entertainment hub with restaurants and lights',
-        detailAr: 'جولة مسائية في سوهو سكوير وعروض النافورة الراقصة',
-        costDelta: 150
-      }
-    ],
+    similarAttractions: [],
     days: [
       {
         summary: 'Naama Bay, Farsha Cafe & Old Market',
@@ -780,42 +651,6 @@ const DESTINATION_CATALOG = [
           evening: {
             title: 'Sunset cliffside lounge at Farsha Mountain Cafe',
             titleAr: 'أمسية وقت الغروب في كافيه فرشة على الهضبة'
-          }
-        }
-      },
-      {
-        summary: 'Ras Mohammed National Park & White Island',
-        summaryAr: 'محمية رأس محمد والجزيرة البيضاء',
-        slots: {
-          morning: {
-            title: 'Boat cruise to Ras Mohammed National Park',
-            titleAr: 'رحلة بحرية باليخت إلى محمية رأس محمد'
-          },
-          afternoon: {
-            title: 'Snorkeling coral walls & White Island sandbar',
-            titleAr: 'سنوركلينج عند الشعاب المرجانية والجزيرة البيضاء'
-          },
-          evening: {
-            title: 'Dinner & promenade walk at Soho Square',
-            titleAr: 'عشاء وجولة في سوهو سكوير'
-          }
-        }
-      },
-      {
-        summary: 'Sinai ATV Safari & Bedouin Night',
-        summaryAr: 'سفاري سيناء وعشاء بدوي',
-        slots: {
-          morning: {
-            title: 'Relaxed resort breakfast & private beach time',
-            titleAr: 'إفطار هادئ واستجمام على الشاطئ'
-          },
-          afternoon: {
-            title: 'Echo Valley quad-bike desert adventure',
-            titleAr: 'مغامرة بيتش باجي في وادي الصدى'
-          },
-          evening: {
-            title: 'Bedouin dinner show & return transfer',
-            titleAr: 'عشاء بدوي وعروض تراثية قبل المغادرة'
           }
         }
       }
@@ -840,16 +675,7 @@ const DESTINATION_CATALOG = [
       reviews: 151,
       dailyRateEGP: 750
     },
-    similarAttractions: [
-      {
-        id: 'dhb-alt-1',
-        title: 'Wadi Gnai & Oasis Climbing',
-        titleAr: 'وادي قني والواحة',
-        detail: 'Mountain canyon hike and Bedouin tea in the palms',
-        detailAr: 'هايكينج بين الجبال وشاي بدوي وسط النخيل',
-        costDelta: -100
-      }
-    ],
+    similarAttractions: [],
     days: [
       {
         summary: 'Laguna Beach & Lighthouse Promenade',
@@ -868,42 +694,6 @@ const DESTINATION_CATALOG = [
             titleAr: 'عشاء على البحر في ممشى دهب السياحي'
           }
         }
-      },
-      {
-        summary: 'Blue Hole & Ras Abu Galum Boat Trip',
-        summaryAr: 'البلو هول ومحمية رأس أبو جالوم',
-        slots: {
-          morning: {
-            title: 'Morning snorkeling at the world-famous Blue Hole',
-            titleAr: 'سنوركلينج صباحي في البلو هول'
-          },
-          afternoon: {
-            title: 'Speedboat ride to Ras Abu Galum & Blue Lagoon',
-            titleAr: 'رحلة بالمركب السريع إلى رأس أبو جالوم والبلو لاجون'
-          },
-          evening: {
-            title: 'Mount Twailat Bedouin dinner & stargazing',
-            titleAr: 'سهرة بدوية ومراقبة النجوم في جبل الطويلات'
-          }
-        }
-      },
-      {
-        summary: 'Three Pools & Canyon Safari',
-        summaryAr: 'ثري بولز ووادي الوشواشي',
-        slots: {
-          morning: {
-            title: 'Three Pools coral lagoons & beach relaxation',
-            titleAr: 'السباحة والسنوركلينج في ثري بولز'
-          },
-          afternoon: {
-            title: '4x4 Safari to Wadi El-Wishwashi mountain spring',
-            titleAr: 'رحلة سفاري إلى وادي الوشواشي'
-          },
-          evening: {
-            title: 'Sunset tea at Eel Garden & departure',
-            titleAr: 'شاي وقت الغروب في إيل جاردن والاستعداد للعودة'
-          }
-        }
       }
     ]
   }
@@ -915,7 +705,7 @@ const extractUserTripIntent = (rawMessage) => {
   );
   const lower = normalizedDigits.toLowerCase();
 
-  let days = null;
+  let days = 3;
   const numMatch = lower.match(/(\d+)\s*(?:أيام|ايام|يوم|تيام|days?|nights?)/i);
   if (numMatch) {
     days = Math.min(10, Math.max(1, parseInt(numMatch[1], 10)));
@@ -948,12 +738,12 @@ const extractUserTripIntent = (rawMessage) => {
   const isCouple = /رومانس|زوج|خطيب|شهر عسل|couple|romantic/i.test(lower);
   const isSolo = /لوحدي|فردي|solo/i.test(lower);
 
-  const visitMode = isFamily
+  const tripType = isFamily
     ? 'Family'
     : isFriends
     ? 'Friends'
     : isCouple
-    ? 'Couples'
+    ? 'Couple'
     : isSolo
     ? 'Solo'
     : 'Friends';
@@ -968,28 +758,28 @@ const extractUserTripIntent = (rawMessage) => {
     ? 'فردي'
     : 'أصدقاء';
 
+  const budget = /اقتصاد|رخيص|قليل|10,000|10000|budget|cheap/i.test(lower)
+    ? 'Low'
+    : /فاخر|فخم|luxury|high/i.test(lower)
+    ? 'High'
+    : 'Medium';
+
   return {
     days,
     matchedCity,
-    visitMode,
-    companionsAr
+    tripType,
+    companionsAr,
+    budget
   };
 };
 
-const buildRequestedCityTrip = async (cityProfile, requestedDays, intent, customFallbackName = null) => {
+const buildFallbackCityTrip = async (cityProfile, requestedDays, intent) => {
   const totalDays = requestedDays || 3;
-  const cityEn = cityProfile ? cityProfile.en : customFallbackName || 'Luxor';
-  const cityAr = cityProfile ? cityProfile.ar : customFallbackName || 'الأقصر';
-
-  const weather = cityProfile
-    ? await fetchLiveOpenMeteoWeatherByCoords(cityProfile.lat, cityProfile.lon)
-    : await fetchLiveOpenMeteoWeather(cityEn);
-
-  const baseDays = cityProfile ? cityProfile.days : DESTINATION_CATALOG[0].days;
+  const weather = await fetchLiveOpenMeteoWeatherByCoords(cityProfile.lat, cityProfile.lon);
   const generatedDays = [];
 
   for (let d = 0; d < totalDays; d++) {
-    const templateDay = baseDays[d % baseDays.length];
+    const templateDay = cityProfile.days[d % cityProfile.days.length];
     generatedDays.push({
       dayNumber: d + 1,
       summary: templateDay.summary,
@@ -1017,38 +807,24 @@ const buildRequestedCityTrip = async (cityProfile, requestedDays, intent, custom
     });
   }
 
-  const dailyCost = cityProfile ? cityProfile.dailyCostEGP : 2800;
-  const guide = cityProfile
-    ? cityProfile.guide
-    : {
-        initials: 'TM',
-        avatarBg: '#2D3DB4',
-        name: 'TripMate Certified Guide',
-        nameAr: 'مرشد سياحي معتمد',
-        verified: true,
-        rating: 4.9,
-        reviews: 150,
-        dailyRateEGP: 850
-      };
-
   return {
-    id: `trip-${cityEn.toLowerCase().replace(/\s+/g, '-')}-${Date.now()}`,
-    destination: cityEn,
-    destinationAr: cityAr,
+    id: `trip-${cityProfile.key}-${Date.now()}`,
+    destination: cityProfile.en,
+    destinationAr: cityProfile.ar,
     durationDays: totalDays,
-    companions: intent.visitMode,
+    companions: intent.tripType,
     companionsAr: intent.companionsAr,
-    baseCostEGP: Math.round(dailyCost * totalDays + guide.dailyRateEGP * totalDays),
-    guide,
+    baseCostEGP: Math.round((cityProfile.dailyCostEGP + cityProfile.guide.dailyRateEGP) * totalDays),
+    guide: cityProfile.guide,
     weather,
-    similarAttractions: cityProfile ? cityProfile.similarAttractions : [],
+    similarAttractions: cityProfile.similarAttractions || [],
     days: generatedDays
   };
 };
 
 /**
  * ============================================================================
- * 5. SERVICE LAYER (AZURE APP SERVICE CHAT & RECOMMENDATION API)
+ * 5. SERVICE LAYER (CONNECTED TO api_places.py & chatbot_api.py)
  * ============================================================================
  */
 const fetchLiveOpenMeteoWeatherByCoords = async (lat, lon) => {
@@ -1057,12 +833,12 @@ const fetchLiveOpenMeteoWeatherByCoords = async (lat, lon) => {
       `${API_CONFIG.OPEN_METEO_URL}?latitude=${lat}&longitude=${lon}&daily=temperature_2m_max,temperature_2m_min,weathercode&timezone=auto`
     );
     const weatherData = await weatherRes.json();
-    const minT = Math.round(weatherData?.daily?.temperature_2m_min?.[0] ?? 12);
-    const maxT = Math.round(weatherData?.daily?.temperature_2m_max?.[0] ?? 25);
+    const minT = Math.round(weatherData?.daily?.temperature_2m_min?.[0] ?? 14);
+    const maxT = Math.round(weatherData?.daily?.temperature_2m_max?.[0] ?? 26);
     const code = weatherData?.daily?.weathercode?.[0] ?? 1;
     return formatOpenMeteoWeather(minT, maxT, code);
   } catch (_) {
-    return formatOpenMeteoWeather(12, 25, 1);
+    return formatOpenMeteoWeather(14, 26, 1);
   }
 };
 
@@ -1086,284 +862,104 @@ const fetchLiveOpenMeteoWeather = async (placeName) => {
   }
 };
 
-const parseTripFromBackendResponse = async (data, rawText, userMessage, uiLang) => {
-  const intent = extractUserTripIntent(userMessage);
+const buildTripFromPlacesApi = async (recData, intent, userMessage, uiLang) => {
   const isArabicInput = /[\u0600-\u06FF]/.test(userMessage) || uiLang === 'ar';
+  const places = Array.isArray(recData?.places) ? recData.places : [];
+  const totalDays = intent.days || 3;
 
-  const backendSaidNotInDataset =
-    /مش متوفر|غير متوفر|مش موجود|غير موجود|not available|not found|not in our|بديلة|alternative/i.test(
-      rawText
-    );
+  // إزالة أي تكرار بالاسم لضمان عدم تكرار أي مكان بين Day 1 و Day 2 و Day 3
+  const seenNames = new Set();
+  const uniquePlaces = places.filter((p) => {
+    const key = (p.attraction_name || '').trim().toLowerCase();
+    if (!key || seenNames.has(key)) return false;
+    seenNames.add(key);
+    return true;
+  });
 
-  if (intent.matchedCity && backendSaidNotInDataset) {
-    const cityTrip = await buildRequestedCityTrip(
-      intent.matchedCity,
-      intent.days || 3,
-      intent
-    );
-
-    const noticeText = isArabicInput
-      ? `ملاحظة: "${intent.matchedCity.ar}" غير متوفرة حالياً في قاعدة البيانات المسجلة، ولكن جهّزتلك خطة مقترحة متكاملة لـ ${intent.matchedCity.ar} لمدة ${cityTrip.durationDays} أيام:`
-      : `Note: "${intent.matchedCity.en}" is not currently in our registered dataset, so I prepared a tailored ${cityTrip.durationDays}-day itinerary for ${intent.matchedCity.en}:`;
-
+  // إذا طلب المستخدم مدينة مصرية غير موجودة في attraction_ready.csv
+  if (intent.matchedCity && recData?.destination_found === false) {
+    const fallbackTrip = await buildFallbackCityTrip(intent.matchedCity, totalDays, intent);
     return {
-      introText: noticeText,
-      trip: cityTrip
+      notice: isArabicInput
+        ? `ملاحظة: "${intent.matchedCity.ar}" غير مسجلة حالياً في قاعدة البيانات، ولكن جهّزتلك خطة مقترحة متكاملة لمدة ${totalDays} أيام:`
+        : `Note: "${intent.matchedCity.en}" is not currently in our CSV dataset, so I prepared a tailored ${totalDays}-day itinerary:`,
+      trip: fallbackTrip
     };
   }
 
-  if (data?.trip && Array.isArray(data.trip.days)) {
-    return { introText: rawText, trip: data.trip };
-  }
+  if (uniquePlaces.length === 0) return null;
 
-  const dayHeaderRegex =
-    /(?:^|\n)\s*(?:#{1,3}\s*)?\*{0,2}(اليوم\s+(?:الأول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|\d+)|Day\s+\d+)\*{0,2}\s*:?\s*(?=\n|$)/gi;
+  const firstPlace = uniquePlaces[0];
+  const destEn = intent.matchedCity?.en || firstPlace.attraction_city || firstPlace.attraction_country || 'Egypt';
+  const destAr = intent.matchedCity?.ar || firstPlace.attraction_city || firstPlace.attraction_country || 'مصر';
 
-  const matches = [...rawText.matchAll(dayHeaderRegex)];
-  if (matches.length === 0) {
-    if (intent.matchedCity) {
-      const cityTrip = await buildRequestedCityTrip(
-        intent.matchedCity,
-        intent.days || 3,
-        intent
-      );
-      const noticeText = isArabicInput
-        ? `ملاحظة: "${intent.matchedCity.ar}" غير متوفرة حالياً في قاعدة البيانات المسجلة، ولكن جهّزتلك خطة مقترحة لـ ${intent.matchedCity.ar} لمدة ${cityTrip.durationDays} أيام:`
-        : `Note: "${intent.matchedCity.en}" is not currently in our registered dataset, so I prepared a ${cityTrip.durationDays}-day itinerary for ${intent.matchedCity.en}:`;
-      return { introText: noticeText, trip: cityTrip };
-    }
-    return { introText: rawText, trip: null };
-  }
+  const slotKeys = ['morning', 'afternoon', 'evening'];
+  const itineraryDays = [];
 
-  let introText = rawText.slice(0, matches[0].index).trim();
-  const parsedDays = [];
-  let totalTicketsEGP = 0;
-  let detectedDestination = '';
-  const extraPlaces = [];
-
-  for (let i = 0; i < matches.length; i++) {
-    const startIdx = matches[i].index + matches[i][0].length;
-    const endIdx = i + 1 < matches.length ? matches[i + 1].index : rawText.length;
-    const sectionBody = rawText.slice(startIdx, endIdx).trim();
-
-    const lines = sectionBody
-      .split('\n')
-      .map((l) => l.trim())
-      .filter((l) => l.startsWith('-') || l.startsWith('*') || l.startsWith('•'));
-
+  for (let d = 0; d < totalDays; d++) {
     const slots = {};
-    const dayTitles = [];
+    const daySummaries = [];
 
-    lines.forEach((line, lineIdx) => {
-      const cleanLine = line.replace(/^[-*•]\s*/, '').trim();
+    for (let sIdx = 0; sIdx < slotKeys.length; sIdx++) {
+      const slotKey = slotKeys[sIdx];
+      const placeIdx = d * 3 + sIdx;
+      const place = uniquePlaces[placeIdx];
 
-      let slotKey = lineIdx === 0 ? 'morning' : lineIdx === 1 ? 'afternoon' : 'evening';
-      if (/الصباح|الصبح|صباح|morning/i.test(cleanLine)) slotKey = 'morning';
-      else if (/بعد الظهر|الظهر|afternoon/i.test(cleanLine)) slotKey = 'afternoon';
-      else if (/المساء|المسا|مساء|evening/i.test(cleanLine)) slotKey = 'evening';
-
-      // إزالة "الصباح / بعد الظهر / المساء" بالكامل مع الهمزة ونقطتين الفوق بعض
-      const activityText = cleanLine
-        .replace(
-          /^\*{0,2}(?:الصباح|الصبح|صباحاً|بعد الظهر|الظهر|المساء|المسا|مساءً|Morning|Afternoon|Evening)\s*:?\*{0,2}\s*:?\s*/i,
-          ''
-        )
-        .replace(/\*\*/g, '')
-        .trim();
-
-      if (!activityText || activityText.length < 5) return;
-
-      const priceMatch = activityText.match(/(\d+(?:\.\d+)?)\s*(?:EGP|جنيه)/i);
-      if (priceMatch) {
-        totalTicketsEGP += parseFloat(priceMatch[1]);
-      }
-
-      if (!detectedDestination) {
-        const locMatch = activityText.match(/\(([^)]+)\)/);
-        if (locMatch) {
-          const parts = locMatch[1].split(',');
-          detectedDestination = parts[parts.length - 1].trim();
-        } else {
-          const dashParts = activityText.split('–');
-          if (dashParts.length > 1) {
-            const placePart = dashParts[1].split('|')[0];
-            const commaParts = placePart.split(',');
-            if (commaParts.length > 1) {
-              detectedDestination = commaParts[commaParts.length - 1].trim();
-            }
-          }
-        }
-      }
-
-      const shortName = activityText.split('–')[0].split('-')[0].trim();
-      dayTitles.push(shortName);
-
-      slots[slotKey] = {
-        id: `d${i + 1}-${slotKey}`,
-        title: activityText,
-        titleAr: activityText,
-        isPrimaryHighlight: slotKey === 'afternoon'
-      };
-
-      extraPlaces.push({
-        id: `alt-${i + 1}-${lineIdx}`,
-        title: shortName,
-        titleAr: shortName,
-        detail: activityText,
-        detailAr: activityText,
-        costDelta: priceMatch ? Math.round(parseFloat(priceMatch[1]) - 350) : 0
-      });
-    });
-
-    if (Object.keys(slots).length > 0) {
-      const summaryText = dayTitles.slice(0, 3).join(' · ');
-      parsedDays.push({
-        dayNumber: i + 1,
-        summary: summaryText,
-        summaryAr: summaryText,
-        slots
-      });
-    }
-  }
-
-  if (parsedDays.length === 0) {
-    return { introText: rawText, trip: null };
-  }
-
-  // جلب أماكن جديدة غير مكررة من نموذج التوصيات إذا طلب المستخدم أياماً أكثر مما رجّعه الشات
-  const targetDaysCount = intent.days || parsedDays.length;
-  if (parsedDays.length < targetDaysCount) {
-    const usedTitles = new Set(
-      parsedDays.flatMap((d) =>
-        Object.values(d.slots).map((s) => s.title.split('–')[0].trim().toLowerCase())
-      )
-    );
-
-    let freshPool = [];
-    try {
-      const recRes = await fetch(
-        `${API_CONFIG.BASE_URL}${API_CONFIG.ENDPOINTS.RECOMMENDATIONS}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            country: detectedDestination || data?.country || 'Chad',
-            visit_mode: intent.visitMode,
-            days: targetDaysCount,
-            top_k: targetDaysCount * 5
-          })
-        }
-      );
-
-      if (recRes.ok) {
-        const recData = await recRes.json();
-        const rawList = Array.isArray(recData)
-          ? recData
-          : recData.recommendations || recData.items || recData.results || [];
-
-        freshPool = rawList.filter((item) => {
-          const itemName = (
-            item.name ||
-            item.attraction_name ||
-            item.title ||
-            ''
-          )
-            .trim()
-            .toLowerCase();
-          return itemName && !usedTitles.has(itemName);
-        });
-      }
-    } catch (_) {}
-
-    while (parsedDays.length < targetDaysCount) {
-      const nextNum = parsedDays.length + 1;
-      const daySlice = freshPool.splice(0, 3);
-
-      if (daySlice.length >= 3) {
-        const buildSlot = (item, slotKey) => {
-          const name = item.name || item.attraction_name || item.title || 'Attraction';
-          const city = item.city || detectedDestination || '';
-          const price = Number(item.ticket_price_egp ?? item.price_egp ?? 350);
-          totalTicketsEGP += price;
-
-          const label = `${name}${city ? ` – ${city}` : ''} | سعر التذكرة: ${price.toFixed(1)} EGP`;
-          usedTitles.add(name.trim().toLowerCase());
-
-          return {
-            id: `d${nextNum}-${slotKey}`,
-            title: label,
-            titleAr: label,
-            isPrimaryHighlight: slotKey === 'afternoon'
-          };
+      if (place) {
+        const label = `${place.attraction_name} (${place.attraction_city}, ${place.attraction_country}) – تذكرة ${place.ticket_price_egp} EGP`;
+        daySummaries.push(place.attraction_name);
+        slots[slotKey] = {
+          id: `d${d + 1}-${slotKey}`,
+          title: label,
+          titleAr: label,
+          isPrimaryHighlight: slotKey === 'afternoon'
         };
-
-        const summaryNames = daySlice
-          .map((x) => x.name || x.attraction_name || x.title)
-          .join(' · ');
-
-        parsedDays.push({
-          dayNumber: nextNum,
-          summary: summaryNames,
-          summaryAr: summaryNames,
-          slots: {
-            morning: buildSlot(daySlice[0], 'morning'),
-            afternoon: buildSlot(daySlice[1], 'afternoon'),
-            evening: buildSlot(daySlice[2], 'evening')
-          }
-        });
       } else {
-        // لو الأماكن الفريدة في الداتا خلصت فعلاً، اعكس ترتيب الأنشطة حتى لا يكون اليوم نسخة مطابقة
-        const sourceDay = JSON.parse(
-          JSON.stringify(parsedDays[(nextNum - 1) % parsedDays.length])
-        );
-        const rotatedMorning = sourceDay.slots.evening || sourceDay.slots.morning;
-        const rotatedAfternoon = sourceDay.slots.morning || sourceDay.slots.afternoon;
-        const rotatedEvening = sourceDay.slots.afternoon || sourceDay.slots.evening;
-
-        const rotatedSummary = [rotatedMorning, rotatedAfternoon, rotatedEvening]
-          .filter(Boolean)
-          .map((s) => s.title.split('–')[0].trim())
-          .join(' · ');
-
-        parsedDays.push({
-          dayNumber: nextNum,
-          summary: rotatedSummary,
-          summaryAr: rotatedSummary,
-          slots: {
-            morning: { ...rotatedMorning, id: `d${nextNum}-morning` },
-            afternoon: { ...rotatedAfternoon, id: `d${nextNum}-afternoon`, isPrimaryHighlight: true },
-            evening: { ...rotatedEvening, id: `d${nextNum}-evening` }
-          }
-        });
+        const fallbackLabel = isArabicInput
+          ? `جولة حرة واستكشاف وسط مدينة ${destAr}`
+          : `Free walking tour & local exploration in ${destEn}`;
+        daySummaries.push(isArabicInput ? 'جولة حرة' : 'Free Tour');
+        slots[slotKey] = {
+          id: `d${d + 1}-${slotKey}`,
+          title: fallbackLabel,
+          titleAr: fallbackLabel,
+          isPrimaryHighlight: slotKey === 'afternoon'
+        };
       }
     }
+
+    const summaryText = daySummaries.join(' · ');
+    itineraryDays.push({
+      dayNumber: d + 1,
+      summary: summaryText,
+      summaryAr: summaryText,
+      slots
+    });
   }
 
-  const destinationLabel =
-    intent.matchedCity?.en || detectedDestination || data?.country || data?.city || 'Egypt';
-  const destinationLabelAr =
-    intent.matchedCity?.ar || detectedDestination || data?.country || data?.city || 'مصر';
+  const extraPlaces = uniquePlaces.slice(totalDays * 3, totalDays * 3 + 4);
+  const similarAttractions = extraPlaces.map((p) => ({
+    id: `sim-${p.attraction_id}`,
+    title: p.attraction_name,
+    titleAr: p.attraction_name,
+    detail: `${p.attraction_city} · ${p.attraction_type} · ${p.ticket_price_egp} EGP`,
+    detailAr: `${p.attraction_city} · ${p.attraction_type} · ${p.ticket_price_egp} EGP`,
+    costDelta: 0
+  }));
 
-  if (backendSaidNotInDataset && !introText) {
-    introText = isArabicInput
-      ? 'ملاحظة: هذه الوجهة غير متوفرة حالياً في قاعدة البيانات المسجلة، وتم تجهيز خطة بديلة من الوجهات المتاحة:'
-      : 'Note: This destination is not currently in our registered dataset, so an alternative itinerary was generated:';
-  }
-
-  const weather = await fetchLiveOpenMeteoWeather(destinationLabel);
-  const dailyGuideRate = 850;
-  const estimatedTotal = Math.round(totalTicketsEGP + dailyGuideRate * parsedDays.length);
+  const weather = await fetchLiveOpenMeteoWeather(destEn);
+  const mlEstimatedTotal = Math.round(Number(recData?.estimated_total_trip_egp || 0));
 
   return {
-    introText: introText || 'تم تجهيز خطة رحلتك المقترحة:',
+    notice: null,
     trip: {
-      id: `trip-azure-${Date.now()}`,
-      destination: destinationLabel,
-      destinationAr: destinationLabelAr,
-      durationDays: parsedDays.length,
-      companions: intent.visitMode,
+      id: `trip-ml-${Date.now()}`,
+      destination: destEn,
+      destinationAr: destAr,
+      durationDays: totalDays,
+      companions: intent.tripType,
       companionsAr: intent.companionsAr,
-      baseCostEGP: estimatedTotal,
+      baseCostEGP: mlEstimatedTotal > 0 ? mlEstimatedTotal : 3500 * totalDays,
       guide: {
         initials: 'TM',
         avatarBg: '#2D3DB4',
@@ -1372,95 +968,78 @@ const parseTripFromBackendResponse = async (data, rawText, userMessage, uiLang) 
         verified: true,
         rating: 4.9,
         reviews: 148,
-        dailyRateEGP: dailyGuideRate
+        dailyRateEGP: 850
       },
       weather,
-      similarAttractions: extraPlaces.slice(0, 4),
-      days: parsedDays
+      similarAttractions,
+      days: itineraryDays
     }
   };
 };
 
 const TripMateApiService = {
   async sendMessageToAssistant({ message, language, history = [] }) {
-    const endpointUrl = `${API_CONFIG.BASE_URL}${API_CONFIG.ENDPOINTS.CHAT}`;
     const intent = extractUserTripIntent(message);
+    const isArabicInput = /[\u0600-\u06FF]/.test(message) || language === 'ar';
 
-    const response = await fetch(endpointUrl, {
+    // استدعاء الشات بوت + موديل الترشيح والتسعير (/api/recommend-places) بالتوازي
+    const chatPromise = fetch(`${API_CONFIG.BASE_URL}${API_CONFIG.ENDPOINTS.CHAT}`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json'
-      },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
         message,
-        days: intent.days,
-        visit_mode: intent.visitMode,
-        city: intent.matchedCity ? intent.matchedCity.en : null,
-        country: intent.matchedCity ? intent.matchedCity.country : null,
-        history: history.map((m) => ({
-          role: m.role,
-          content: m.text
-        }))
+        history: history.map((m) => ({ role: m.role, content: m.text }))
       })
-    });
+    }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
-    if (!response.ok) {
-      let errorDetail = `Status ${response.status}`;
-      try {
-        const errData = await response.json();
-        if (errData?.detail) {
-          errorDetail =
-            typeof errData.detail === 'string'
-              ? errData.detail
-              : JSON.stringify(errData.detail);
-        }
-      } catch (_) {}
-      throw new Error(errorDetail);
+    const recPromise = fetch(`${API_CONFIG.BASE_URL}${API_CONFIG.ENDPOINTS.RECOMMEND_PLACES}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        country: intent.matchedCity ? intent.matchedCity.country : null,
+        city: intent.matchedCity ? intent.matchedCity.en : null,
+        budget: intent.budget,
+        trip_type: intent.tripType,
+        days: intent.days,
+        top_k: intent.days * 3 + 4
+      })
+    }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+
+    const [chatData, recData] = await Promise.all([chatPromise, recPromise]);
+
+    if (!chatData && !recData) {
+      throw new Error('Unable to reach Azure App Service');
     }
 
-    const data = await response.json();
-
-    const extractedText =
-      (typeof data === 'string' && data) ||
-      data.replyText ||
-      data.response ||
-      data.reply ||
-      data.answer ||
-      data.output ||
-      data.message ||
+    const rawChatText =
+      (typeof chatData === 'string' && chatData) ||
+      chatData?.replyText ||
+      chatData?.response ||
+      chatData?.reply ||
+      chatData?.answer ||
+      chatData?.message ||
       '';
 
-    const { introText, trip } = await parseTripFromBackendResponse(
-      data,
-      extractedText,
-      message,
-      language
-    );
+    // أخذ الجملة التمهيدية فقط من الشات بوت بدون قائمة الماركداون المكسورة
+    const cleanIntroFromChat = rawChatText
+      .split(/\n\s*(?:[-*•#]+\s*)?\*{0,2}(?:اليوم|Day)\s+/i)[0]
+      .trim();
+
+    const builtResult = recData
+      ? await buildTripFromPlacesApi(recData, intent, message, language)
+      : null;
+
+    const finalReplyText =
+      builtResult?.notice ||
+      cleanIntroFromChat ||
+      (isArabicInput
+        ? `تم تجهيز خطة رحلتك لمدة ${intent.days} أيام بالاعتماد على نموذج الترشيح والتسعير:`
+        : `Here is your ${intent.days}-day itinerary powered by TripMate ML recommender:`);
 
     return {
-      replyText: introText,
-      trip
+      replyText: finalReplyText,
+      trip: builtResult?.trip || null
     };
-  },
-
-  async getSimilarAttractions({ attractionId, sameCountry = true, topN = 5 }) {
-    const response = await fetch(
-      `${API_CONFIG.BASE_URL}${API_CONFIG.ENDPOINTS.SIMILAR_ATTRACTIONS}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          attraction_id: attractionId,
-          same_country: sameCountry,
-          top_n: topN
-        })
-      }
-    );
-    if (!response.ok) {
-      throw new Error(`HTTP_${response.status}`);
-    }
-    return await response.json();
   }
 };
 
@@ -1752,16 +1331,18 @@ const TripRecommendationCard = ({ trip, lang, isSaved, onToggleSave, onUpdateTri
                           <span className="text-xs font-bold text-[#111827] group-hover:text-[#2D3DB4]">
                             {isAr ? alt.titleAr || alt.title : alt.title}
                           </span>
-                          <span
-                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                              (alt.costDelta || 0) <= 0
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : 'bg-indigo-50 text-[#2D3DB4]'
-                            }`}
-                            dir="ltr"
-                          >
-                            {(alt.costDelta || 0) > 0 ? `+${alt.costDelta}` : alt.costDelta || 0} EGP
-                          </span>
+                          {alt.costDelta !== 0 && (
+                            <span
+                              className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                                alt.costDelta < 0
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-indigo-50 text-[#2D3DB4]'
+                              }`}
+                              dir="ltr"
+                            >
+                              {alt.costDelta > 0 ? `+${alt.costDelta}` : alt.costDelta} EGP
+                            </span>
+                          )}
                         </div>
                         <p className="text-[11px] text-[#64748B] mt-1 line-clamp-2">
                           {isAr ? alt.detailAr || alt.detail : alt.detail}
@@ -1871,14 +1452,11 @@ export default function App() {
       };
 
       setMessages((prev) => [...prev, aiMsg]);
-    } catch (err) {
-      const statusDetail = err?.message?.startsWith('HTTP_')
-        ? ` (${err.message.replace('HTTP_', 'Status ')})`
-        : ' (تأكد من تفعيل CORS على Azure أو مسار الـ Endpoint)';
+    } catch (_) {
       setErrorMsg(
         isRtl
-          ? `تعذر الاتصال بسيرفر Azure حالياً${statusDetail}.`
-          : `Unable to reach Azure App Service${statusDetail}.`
+          ? 'تعذر الاتصال بسيرفر Azure حالياً.'
+          : 'Unable to reach Azure App Service.'
       );
     } finally {
       setIsLoading(false);
@@ -2317,9 +1895,9 @@ export default function App() {
                   <div className="text-[#64748B] font-mono mt-1 break-all">{API_CONFIG.BASE_URL}</div>
                 </div>
                 <div className="p-3 rounded-xl bg-[#F8FAFF] border border-[#E5ECFB]">
-                  <div className="font-bold text-[#111827]">Recommender Endpoints</div>
+                  <div className="font-bold text-[#111827]">ML Recommender & Pricing</div>
                   <div className="text-[#64748B] font-mono mt-1">
-                    {API_CONFIG.ENDPOINTS.RECOMMENDATIONS}
+                    {API_CONFIG.ENDPOINTS.RECOMMEND_PLACES}
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-[#F8FAFF] border border-[#E5ECFB]">
